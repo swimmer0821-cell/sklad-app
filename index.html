@@ -217,7 +217,7 @@ const UZ = Object.assign({}, TYPES_UZ, UNITS_UZ, {
   'Инвентаризация': 'Inventarizatsiya', 'Внимание': 'Diqqat', 'закупка, возврат': 'xarid, qaytarish',
   'отгрузка, брак, списание': "jo'natish, brak, hisobdan chiqarish", 'загрузка, выгрузка, фасовка': 'yuklash, tushirish, qadoqlash',
   'что есть на складе': 'omborda nima bor', 'пересчёт по факту': 'haqiqiy sanoq', 'Себестоимость': 'Tannarx', 'накладные, зарплата, цена 1 кг': 'ustama xarajatlar, ish haqi, 1 kg narxi',
-  'Открыть →': 'Ochish →', 'Проблем не найдено': 'Muammo topilmadi', 'Сроки и проверки →': 'Muddatlar va tekshiruvlar →', 'Выгрузить →': 'Tushirish →',
+  'Открыть →': 'Ochish →', 'Проблем не найдено': 'Muammo topilmadi', '⏳ Обновляю остатки…': 'Qoldiqlar yangilanmoqda…', '⚠️ Нет связи — показаны сохранённые данные': "⚠️ Aloqa yo'q — saqlangan ma'lumotlar ko'rsatilgan", 'Сроки и проверки →': 'Muddatlar va tekshiruvlar →', 'Выгрузить →': 'Tushirish →',
   // общие
   'Комментарий': 'Izoh', 'Нажмите, чтобы написать': 'Yozish uchun bosing', 'Например: 70 кг по 81 000 с НДС + 4,9 кг бонусом': "Masalan: 70 kg 81 000 dan QQS bilan + 4,9 kg bonus",
   'обязательно': 'majburiy', '(можно не заполнять)': '(ixtiyoriy)', 'Нажмите, чтобы ввести': 'Kiritish uchun bosing',
@@ -755,13 +755,14 @@ function vHome() {
   const banner = bad.length
     ? `<button class="banner bad" data-a="go:attn"><span>⚠ Требует внимания: ${bad.length} ${bad.length === 1 ? 'проверка' : 'проверки'}<br><span style="font-weight:500;font-size:17px">${esc(bad.slice(0, 2).map(c => c.t + ' — ' + c.n).join(' · '))}</span></span><span>Открыть →</span></button>`
     : `<button class="banner okb" data-a="go:attn"><span>✅ Проблем не найдено</span><span>Сроки и проверки →</span></button>`;
+  const stale = S.stale ? `<div class="hint" style="text-align:center;margin-bottom:8px">${S.stale === 'off' ? '⚠️ Нет связи — показаны сохранённые данные' : '⏳ Обновляю остатки…'}</div>` : '';
   const lw = S.lastWrite, left = lw && lw.undo ? Math.ceil((lw.at + CFG.UNDO_MIN * 60000 - Date.now()) / 60000) : 0;
   const undo = left > 0 ? `<div class="card"><div class="hint" style="margin:0 0 10px">Последняя запись: ${esc(lw.text.split('\n')[0])}</div>
     <button class="btn bad wide" data-a="undo">↩ Отменить последнюю запись (ещё ${left} мин)</button></div>` : '';
   const t = (scr, ic, name, sub) => `<button class="tile" data-a="go:${scr}"><span class="ic">${ic}</span>${name}<small>${sub}</small></button>`;
   const L = S.loads || [];
   const loadsCard = L.length ? `<button class="banner" style="background:#e2ecff;border:3px solid var(--pri);color:var(--pri)" data-a="unloadgo"><span>⏳ В сублиматоре: ${L.length} ${L.length === 1 ? 'загрузка' : 'загрузки'}<br><span style="font-weight:500;font-size:17px">${esc(L.slice(0, 3).map(x => x.item + ' · ' + x.batch + (x.days ? ' · ' + x.days + ' дн' : '')).join('; '))}</span></span><span>Выгрузить →</span></button>` : '';
-  return banner + loadsCard + `<div class="tiles">
+  return stale + banner + loadsCard + `<div class="tiles">
     ${t('in', '📥', 'Приход', 'закупка, возврат')}
     ${t('out', '📤', 'Расход', 'отгрузка, брак, списание')}
     ${t('prod', '🏭', 'Выпуск', 'загрузка, выгрузка, фасовка')}
@@ -1778,7 +1779,12 @@ document.addEventListener('change', e => {
 });
 
 /* ================= ЗАПУСК ================= */
+// Быстрый старт (02.12.2026): данные склада, сохранённые на этом устройстве, показываются сразу, свежие — в фоне.
+// Запись по-прежнему проверяет сервер (остатки, FEFO, rid против дублей).
+const CK = () => 'sklad_cache_' + (TG ? 'tg' : (S.token || '').slice(-12));
 function apply(d) {
+  try { ls(CK(), JSON.stringify(d)); } catch (e) {}
+  S.stale = false;
   Object.assign(S, {who: d.who, admin: d.admin, items: d.items, stock: d.stock, checks: d.checks, expiry: d.expiry,
     loads: d.loads || [], photos: d.photos || {}, photoOn: !!d.photos, lastBatch: d.lastBatch || {}, recent: d.recent || {from: [], to: {}}, types: d.types, groups: d.groups, agents: d.agents || []});
 }
@@ -1786,12 +1792,19 @@ async function refreshQuiet() { try { apply((await api('init', {})).data); if (S
 async function start() {
   if (CFG.API_URL.indexOf('/exec') < 0) { SCR = 'err'; F = {err: 'В настройках не указан адрес API_URL.'}; render(); return; }
   if (!TG && !S.token) { go('login'); return; }
+  let c = null; try { c = JSON.parse(ls(CK()) || 'null'); } catch (e) { c = null; }
+  if (c && c.items) {
+    apply(c); S.stale = true; go('home');
+    try { apply((await api('init', {})).data); if ((SCR === 'home' || SCR === 'attn') && !layer.innerHTML) render(); }
+    catch (e) { if (e.kind === 'auth') { authFail(e.message); return; } S.stale = 'off'; if (SCR === 'home' && !layer.innerHTML) render(); }
+    return;
+  }
   try { apply((await call('init', {}, {msg: 'Загружаю склад…'})).data); go('home'); }
   catch (e) { if (e.kind === 'auth') return; SCR = 'err'; F = {err: e.message}; render(); }
 }
 setInterval(() => { if (SCR === 'home' && !layer.innerHTML) render(); }, 60000); // обновляет таймер «Отменить»
 // Автообновление (с 23.10.2026): если на сайте новая версия приложения — перезагрузить, когда открыт главный экран и ничего не вводится
-const APP_VER = '2026-11-20-gofra';
+const APP_VER = '2026-12-02-fast';
 async function checkUpdate() {
   if (SCR !== 'home' || layer.innerHTML || (F && F.dirty)) return;
   try {
