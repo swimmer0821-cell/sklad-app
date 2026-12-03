@@ -213,7 +213,14 @@ const UNITS_UZ = {'кг': 'kg', 'шт': 'dona', 'сум': "so'm", 'дн': 'kun',
 const UZ = Object.assign({}, TYPES_UZ, UNITS_UZ, {
   // разделы и плитки
   'Итого': 'Jami', 'Итого сырья в сублиматоре': 'Sublimatordagi xom ashyo jami', 'Итого по учёту': "Hisob bo'yicha jami",
-  'Склад SUB PROFI': 'SUB PROFI ombori', 'Приход': 'Kirim', 'Расход': 'Chiqim', 'Выпуск': 'Ishlab chiqarish', 'Остатки': 'Qoldiq',
+  'Склад SUB PROFI': 'SUB PROFI ombori', 'Есть отход при приёмке?': 'Qabulda chiqindi bormi?', 'Нет': "Yo'q", 'Да': 'Ha',
+  'Упаковка, кожура, косточки: платим за вес с упаковкой, а на склад идёт только чистый вес.': "Qadoq, po'st, danak: qadoq bilan og'irlik uchun to'laymiz, omborga faqat sof og'irlik kiradi.",
+  'Вес с упаковкой (за что платим)': "Qadoq bilan og'irlik (to'lanadigan)", 'Чистый вес (идёт на склад)': "Sof og'irlik (omborga kiradi)",
+  'Взвесьте после приёмки, без упаковки и отходов.': "Qabuldan keyin qadoq va chiqindisiz torting.", 'Отход: ': 'Chiqindi: ', 'Платим поставщику без НДС: ': "Yetkazib beruvchiga QQSsiz to'lov: ",
+  'Отход при приёмке': 'Qabuldagi chiqindi', 'С упаковкой / чистый': 'Qadoq bilan / sof', 'Поставщику без НДС': 'Yetkazib beruvchiga QQSsiz',
+  ' — так запишется в приход': ' — kirimga shunday yoziladi', 'вес с упаковкой': "qadoq bilan og'irlik",
+  'Чистый вес больше веса с упаковкой — проверьте.': "Sof og'irlik qadoq bilan og'irlikdan katta — tekshiring.",
+  'Отход 0 — тогда выберите «Нет» в «Есть отход при приёмке?».': "Chiqindi 0 — unda «Qabulda chiqindi bormi?» da «Yo'q» ni tanlang.", 'Приход': 'Kirim', 'Расход': 'Chiqim', 'Выпуск': 'Ishlab chiqarish', 'Остатки': 'Qoldiq',
   'Инвентаризация': 'Inventarizatsiya', 'Внимание': 'Diqqat', 'закупка, возврат': 'xarid, qaytarish',
   'отгрузка, брак, списание': "jo'natish, brak, hisobdan chiqarish", 'загрузка, выгрузка, фасовка': 'yuklash, tushirish, qadoqlash',
   'что есть на складе': 'omborda nima bor', 'пересчёт по факту': 'haqiqiy sanoq', 'Себестоимость': 'Tannarx', 'накладные, зарплата, цена 1 кг': 'ustama xarajatlar, ish haqi, 1 kg narxi',
@@ -310,6 +317,12 @@ const MISS_UZ = {'товар': 'mahsulot', 'номер партии': 'partiya r
   'загрузка': 'yuklama', 'вес после сублимации': "sublimatsiyadan keyingi og'irlik", 'факт хотя бы по одной партии': "kamida bitta partiya bo'yicha fakt"};
 const u = x => UNITS_UZ[x] || x, ty = x => TYPES_UZ[x] || x;
 const UZR = [
+  [/^Цена поставщика за 1 (.+) с упаковкой, без НДС$/, (m, x) => "Yetkazib beruvchi narxi, qadoq bilan 1 " + u(x) + ', QQSsiz'],
+  [/^Цена за 1 (.+) с упаковкой без НДС$/, (m, x) => "Qadoq bilan 1 " + u(x) + ' narxi, QQSsiz'],
+  [/^Вес с упаковкой: (.+)$/, (m, x) => "Qadoq bilan og'irlik: " + x],
+  [/^Чистый вес: (.+)$/, (m, x) => "Sof og'irlik: " + x],
+  [/^Цена 1 (.+) чистого( веса:)?$/, (m, x) => 'Sof 1 ' + u(x) + ' narxi'],
+  [/^Отход (.+)% — очень много\. Проверьте вес\.$/, (m, x) => 'Chiqindi ' + x + "% — juda ko'p. Og'irlikni tekshiring."],
   [/^(\d+) (запись|записи|записей)$/, (m, n) => n + ' ta yozuv'],
   [/^[\d\s ,.−+-]+\s(кг|шт|сум|г)( · [\d\s ,.−+-]+\s(кг|шт|сум|г))+$/, m => m.replace(/(кг|шт|сум|г)(?=$| ·)/g, x => u(x))],
   [/^Итого по партиям: ([\d\s ,.−-]+) (кг|шт|г)$/, (m, n, un) => "Partiyalar bo'yicha jami: " + n + ' ' + u(un)],
@@ -567,7 +580,7 @@ function setV(key, v) { F.dirty = true; if (key.startsWith('fact-')) { F.facts[k
 const TITLES = {home: CFG.APP_NAME, in: '📥 Приход', out: '📤 Расход', prod: '🏭 Выпуск', stock: '📋 Остатки', inv: '🧮 Инвентаризация', rec: '📝 Мои записи', attn: '⚠ Внимание', login: CFG.APP_NAME, err: CFG.APP_NAME};
 function go(scr, keep) {
   SCR = scr; F = Object.assign({dirty: false}, keep || {}); OPTS = {}; PICKG = {};
-  if (scr === 'in') Object.assign(F, {type: F.type || 'Закупка', item: null, batch: '', bManual: false, date: today(), exp: '', qty: '', from: '', price: '', pay: ''});
+  if (scr === 'in') Object.assign(F, {type: F.type || 'Закупка', item: null, batch: '', bManual: false, date: today(), exp: '', qty: '', from: '', price: '', pay: '', waste: 'Нет', gross: '', pgross: ''});
   if (scr === 'out') Object.assign(F, {type: F.type || 'Отгрузка дистрибьютору', item: null, bs: null, sel: 0, qty: '', reason: '', gboxes: '', gboxes_auto: ''});
   if (scr === 'prod') Object.assign(F, {mode: F.mode || 'load', item: null, raw: null, bs: null, sel: 0, rawQty: '', qty: '', batch: '', bManual: false, brak: '', load: null});
   if (scr === 'inv') Object.assign(F, {item: null, bs: null, facts: {}});
@@ -787,6 +800,21 @@ function suggestBatch(it, dateISO) {
   m = last.match(/^(.*?)(\d+)$/); if (m) return m[1] + (+m[2] + 1);
   return '';
 }
+// Отход при приёмке (с 03.12.2026): платим за вес с упаковкой (брутто), на склад идёт чистый вес (нетто).
+// В приход пишется нетто и цена за 1 ед. нетто = сумма поставщику / нетто; брутто и отход — в «Примечание».
+const wasteOn = () => F.type === 'Закупка' && F.waste === 'Да';
+function wasteCalc() {
+  const g = num(F.gross), n = num(F.qty), pg = num(F.pgross);
+  if (!(g > 0) || !(n > 0)) return null;
+  const w = Math.round((g - n) * 1000) / 1000, pct = Math.round((g - n) / g * 1000) / 10;
+  const total = pg > 0 ? Math.round(pg * g) : 0, pn = pg > 0 ? Math.round(total / n) : 0;
+  return {g, n, w, pct, pg, total, pn};
+}
+function wasteNote(it) {
+  const c = wasteCalc(); if (!c) return '';
+  return `Отход при приёмке: с упаковкой ${fmt(c.g)} ${it.u}, чистый ${fmt(c.n)} ${it.u}, отход ${fmt(c.w)} ${it.u} (${String(c.pct).replace('.', ',')}%)` +
+    (c.pg ? `; цена поставщика ${fmt(c.pg)} сум за 1 ${it.u} с упаковкой, итого ${fmt(c.total)} сум без НДС` : '');
+}
 function vIn() {
   const it = F.item, pack = isPack(it), V = vIn_valid();
   if (it && !pack && !F.bManual) F.batch = suggestBatch(it, F.date);
@@ -811,7 +839,18 @@ function vIn() {
         : 'В Справочнике нет срока годности — укажите дату с этикетки или накладной.'}</div>`, !auto, V.m.exp);
   }
   h += '</div><div>';
+  if (F.type === 'Закупка' && it) {
+    h += card(n++, 'Есть отход при приёмке?', chips('waste', ['Нет', 'Да'], F.waste) +
+      '<div class="hint">Упаковка, кожура, косточки: платим за вес с упаковкой, а на склад идёт только чистый вес.</div>', false);
+  }
+  if (wasteOn() && it) {
+    const c = wasteCalc();
+    h += card(n++, 'Вес с упаковкой (за что платим)', qbox('gross', 'Вес с упаковкой: ' + it.n, it.u, unitInt(it.u)), true, V.m.gross);
+    h += card(n++, 'Чистый вес (идёт на склад)', qbox('qty', 'Чистый вес: ' + it.n, it.u, unitInt(it.u)) +
+      (c ? `<div class="msg ${c.w < 0 ? 'bad' : 'info'}">Отход: <b>${fmt(c.w)} ${esc(it.u)}</b> (${String(c.pct).replace('.', ',')}%)</div>` : '<div class="hint">Взвесьте после приёмки, без упаковки и отходов.</div>'), true, V.m.qty);
+  } else {
   h += card(n++, 'Количество', it ? qbox('qty', 'Количество: ' + it.n, it.u, unitInt(it.u)) : '<div class="hint">Сначала выберите товар.</div>', true, V.m.qty);
+  }
   if (F.type === VAN_IN) {   // возврат от агента — только агент из списка «Агент LAZA»
     h += card(n++, 'Агент', (S.agents || []).length ? chips('from', S.agents, F.from) : '<div class="msg warn">Агентов нет. Руководитель добавляет агентов в приложении «Агент LAZA».</div>', true, V.m.from);
   } else {
@@ -819,11 +858,16 @@ function vIn() {
   h += card(n++, 'Откуда / поставщик', chips('from', fromList, F.from,
     `<button class="chip ${other ? 'on' : ''}" data-a="otherfrom">${other ? esc(F.from) : 'Другой…'}</button>${F.from ? '<button class="chip" data-a="clr:from">✕ Не указывать</button>' : ''}`), false);
   }
+  if (wasteOn() && it) {
+    const c = wasteCalc();
+    h += card(n++, 'Цена поставщика за 1 ' + it.u + ' с упаковкой, без НДС', qbox('pgross', 'Цена за 1 ' + it.u + ' с упаковкой без НДС', 'сум', true) +
+      (c && c.pg ? `<div class="msg info">Платим поставщику без НДС: <b>${fmt(c.total)} сум</b>${F.pay === 'Перечисление' ? `<br>С НДС 12%: <b>${fmt(Math.round(c.total * 1.12))} сум</b>` : ''}<br>Цена 1 ${esc(it.u)} чистого веса: <b>${fmt(c.pn)} сум</b> — так запишется в приход</div>` : ''), false);
+  } else
   h += card(n++, 'Цена за единицу без НДС', qbox('price', 'Цена за 1 ' + (it ? it.u : 'ед.') + ' без НДС', 'сум', true) +
     (F.price && F.qty ? `<div class="msg info">Сумма без НДС: ${fmt(Math.round(num(F.price) * num(F.qty)))} сум${F.pay === 'Перечисление' ? `<br>К оплате с НДС 12%: <b>${fmt(Math.round(num(F.price) * num(F.qty) * 1.12))} сум</b>` : ''}</div>` : ''), false);
   // оплата закупки (с 23.10.2026): наличные — без НДС, перечисление — с НДС 12%
   h += card(n++, 'Оплата', chips('pay', ['Наличные', 'Карта', 'Перечисление'], F.pay) +
-    '<div class="hint">Наличные и карта — без НДС. Перечисление — с НДС 12% (приложение добавит сам). Цену вводите без НДС.</div>', !!F.price, V.m.pay);
+    '<div class="hint">Наличные и карта — без НДС. Перечисление — с НДС 12% (приложение добавит сам). Цену вводите без НДС.</div>', !!(wasteOn() ? F.pgross : F.price), V.m.pay);
   h += '</div></div>';
   return h + foot(V);
 }
@@ -836,12 +880,28 @@ function vIn_valid() {
   if (F.date && F.date > today()) block.push('Дата производства не может быть в будущем.');
   const auto = it && !pack ? expAuto(it, F.date) : '';
   if (it && !pack && !auto && !F.exp) { m.exp = 1; miss.push('годен до'); }
+  const W = wasteOn() && it ? wasteCalc() : null;
+  if (wasteOn() && it) {
+    if (!(num(F.gross) > 0)) { m.gross = 1; miss.push('вес с упаковкой'); }
+    if (W && W.w < 0) block.push('Чистый вес больше веса с упаковкой — проверьте.');
+    if (W && W.w === 0) warn.push('Отход 0 — тогда выберите «Нет» в «Есть отход при приёмке?».');
+    if (W && W.pct > 40) warn.push('Отход ' + String(W.pct).replace('.', ',') + '% — очень много. Проверьте вес.');
+    if (F.pgross && !F.pay) { m.pay = 1; miss.push('оплата'); }
+  } else
   if (F.price && !F.pay) { m.pay = 1; miss.push('оплата'); }
   if (F.type === VAN_IN && !(S.agents || []).includes(F.from)) { m.from = 1; miss.push('агент'); }
   if (it && !pack && F.exp && F.date && F.exp < F.date) block.push('«Годен до» раньше даты производства.');
   if (it && !pack && (F.exp || auto) && (F.exp || auto) < today()) warn.push('Партия уже просрочена (годен до ' + ru(F.exp || auto) + '). Проверьте даты.');
   const sum = it ? [['Операция', 'Приход · ' + F.type], ['Товар', it.n], ...(pack ? [] : [['Партия', F.batch], ['Дата производства', ru(F.date)], ['Годен до', F.exp ? ru(F.exp) : auto ? ru(auto) + ' (по Справочнику)' : '—']]),
     ['Количество', fmt(num(F.qty)) + ' ' + it.u], ['Откуда', F.from || '—'], ...(F.price ? [['Цена / сумма без НДС', fmt(num(F.price)) + ' сум · итого ' + fmt(Math.round(num(F.price) * num(F.qty))) + ' сум'], ['Оплата', (F.pay || '—') + (F.pay === 'Перечисление' ? ' · к оплате с НДС ' + fmt(Math.round(num(F.price) * num(F.qty) * 1.12)) + ' сум' : '')]] : [])] : [];
+  if (W) {   // отход при приёмке: в приход — чистый вес и цена за 1 ед. чистого
+    const ws = [['С упаковкой / чистый', fmt(W.g) + ' / ' + fmt(W.n) + ' ' + it.u], ['Отход при приёмке', fmt(W.w) + ' ' + it.u + ' (' + String(W.pct).replace('.', ',') + '%)']];
+    const ps = W.pg ? [['Поставщику без НДС', fmt(W.total) + ' сум (' + fmt(W.pg) + ' × ' + fmt(W.g) + ')'], ['Цена 1 ' + it.u + ' чистого', fmt(W.pn) + ' сум'],
+      ['Оплата', (F.pay || '—') + (F.pay === 'Перечисление' ? ' · к оплате с НДС ' + fmt(Math.round(W.total * 1.12)) + ' сум' : '')]] : [];
+    const base = sum.filter(r => !['Количество', 'Цена / сумма без НДС', 'Оплата'].includes(r[0]));
+    return {m, miss, block, warn, sum: base.concat(ws, ps), action: 'in', data: {type: F.type, item: it.n, qty: F.qty, batch: pack ? '' : F.batch, date: pack ? '' : ru(F.date), exp: pack ? '' : ru(F.exp),
+      from: F.from, price: W.pg ? String(W.pn) : '', pay: W.pg ? F.pay : '', note: wasteNote(it)}};
+  }
   return {m, miss, block, warn, sum, action: 'in', data: it ? {type: F.type, item: it.n, qty: F.qty, batch: pack ? '' : F.batch, date: pack ? '' : ru(F.date), exp: pack ? '' : ru(F.exp), from: F.from, price: F.price, pay: F.price ? F.pay : ''} : null};
 }
 
@@ -1328,7 +1388,7 @@ function currentValid() { return ({in: vIn_valid, out: vOut_valid, prod: vProd_v
 
 async function confirmWrite() {
   const V = currentValid(); if (V.miss.length || V.block.length) return;
-  if (F.note && V.data) { V.data = Object.assign({}, V.data, {note: F.note}); V.sum = V.sum.concat([['Комментарий', F.note]]); }
+  if (F.note && V.data) { V.data = Object.assign({}, V.data, {note: V.data.note ? V.data.note + ' · ' + F.note : F.note}); V.sum = V.sum.concat([['Комментарий', F.note]]); }
   const yes = await dialog(`<h3>Проверьте перед записью</h3><table class="sum">${V.sum.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>
     ${V.warn.map(w => `<div class="msg warn">⚠ ${esc(w)}</div>`).join('')}`,
     [{t: '← Исправить', v: false}, {t: '✓ Всё верно, записать', cls: 'ok', v: true}]);
@@ -1804,7 +1864,7 @@ async function start() {
 }
 setInterval(() => { if (SCR === 'home' && !layer.innerHTML) render(); }, 60000); // обновляет таймер «Отменить»
 // Автообновление (с 23.10.2026): если на сайте новая версия приложения — перезагрузить, когда открыт главный экран и ничего не вводится
-const APP_VER = '2026-12-02-fast';
+const APP_VER = '2026-12-03-waste';
 async function checkUpdate() {
   if (SCR !== 'home' || layer.innerHTML || (F && F.dirty)) return;
   try {
