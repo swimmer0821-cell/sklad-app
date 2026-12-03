@@ -127,30 +127,45 @@ function loads_() {
   v.forEach(r =&gt; {
     if (!r[2] || String(r[10]).indexOf(LOAD_MARK) !== 0) return;
     const k = r[2] + &#x27;|&#x27; + r[3];
-    if (!m[k]) { m[k] = {item: String(r[2]), batch: String(r[3]), raw: String(r[5]), rq: 0, parts: [], date: r[0] instanceof Date ? r[0] : null, who: String(r[9])}; order.push(k); }
+    if (!m[k]) { m[k] = {item: String(r[2]), batch: String(r[3]), raws: [], rq: 0, parts: [], date: r[0] instanceof Date ? r[0] : null, who: String(r[9])}; order.push(k); }
+    if (m[k].raws.indexOf(String(r[5])) &lt; 0) m[k].raws.push(String(r[5]));
     m[k].rq = r3_(m[k].rq + (Number(r[7]) || 0));
-    m[k].parts.push((r[6] ? String(r[6]) : &#x27;без партии&#x27;) + &#x27;: &#x27; + r[7]);
+    m[k].parts.push({raw: String(r[5]), t: (r[6] ? String(r[6]) : &#x27;без партии&#x27;) + &#x27;: &#x27; + r[7]});
   });
-  return order.map(k =&gt; { const x = m[k]; return {item: x.item, batch: x.batch, raw: x.raw, rq: x.rq, parts: x.parts.join(&#x27;, &#x27;),
+  return order.map(k =&gt; { const x = m[k], many = x.raws.length &gt; 1;   // с 03.12.2026 — несколько компонентов
+    return {item: x.item, batch: x.batch, raw: x.raws.join(&#x27; + &#x27;), rq: x.rq, parts: x.parts.map(p =&gt; (many ? p.raw + &#x27; &#x27; : &#x27;&#x27;) + p.t).join(&#x27;, &#x27;),
     date: x.date ? fmtD_(x.date) : &#x27;&#x27;, days: x.date ? Math.floor((today - x.date) / 864e5) : null, who: x.who}; });
 }
 
-// ЗАГРУЗКА: сырьё списывается сразу (по FEFO или выбранной партии), вес готового — потом
+// ЗАГРУЗКА: сырьё списывается сразу (по FEFO или выбранной партии), вес готового — потом.
+// С 03.12.2026: можно несколько видов сырья (компонентов) — d.parts = [{raw, rawQty, rawBatch}]; все проверяются до записи.
 function apiLoad_(d, me) {
-  const prod = findItem_(d.item), raw = findItem_(d.raw), rq = num_(d.rawQty, &#x27;кол-во сырья&#x27;), batch = String(d.batch || &#x27;&#x27;).trim();
+  const prod = findItem_(d.item), batch = String(d.batch || &#x27;&#x27;).trim();
   if (!batch) throw new Error(&#x27;Укажите партию продукта.&#x27;);
   if (prod.group === &#x27;ГП фасованная (шт)&#x27;) throw new Error(&#x27;Фасовка оформляется сразу, без загрузки в сублиматор.&#x27;);
-  if (prod.name === raw.name) throw new Error(&#x27;Продукт и сырьё — один и тот же товар.&#x27;);
   if (loads_().some(x =&gt; x.item === prod.name &amp;&amp; x.batch === batch))
     throw new Error(&#x27;Партия &#x27; + batch + &#x27; («&#x27; + prod.name + &#x27;») уже в сублиматоре. Сначала выгрузите её или дайте другой номер, например &#x27; + batch + &#x27;/2.&#x27;);
-  let alloc;
-  try { alloc = allocate_(raw.name, rq, d.rawBatch || &#x27;&#x27;); }
-  catch (e) { if ((stockOf_(raw.name) || {}).qty &gt;= rq &amp;&amp; !d.rawBatch) alloc = {parts: [{batch: &#x27;&#x27;, qty: rq}], warn: &#x27;&#x27;}; else throw e; }
-  const rows = alloc.parts.map(x =&gt; [new Date(), &#x27;Сублимация&#x27;, prod.name, batch, &#x27;&#x27;, raw.name, x.batch, x.qty, &#x27;&#x27;, me.who, LOAD_MARK + &#x27; · через бота&#x27;]);
+  const list = Array.isArray(d.parts) &amp;&amp; d.parts.length ? d.parts : [{raw: d.raw, rawQty: d.rawQty, rawBatch: d.rawBatch}];
+  if (list.length &gt; 12) throw new Error(&#x27;Не больше 12 компонентов в одной загрузке.&#x27;);
+  const seen = {}, done = [];
+  list.forEach(p =&gt; {
+    const raw = findItem_(p.raw), rq = num_(p.rawQty, &#x27;кол-во сырья&#x27;);
+    if (prod.name === raw.name) throw new Error(&#x27;Продукт и сырьё — один и тот же товар.&#x27;);
+    if (seen[raw.name]) throw new Error(&#x27;«&#x27; + raw.name + &#x27;» указано дважды — сложите количество в один компонент.&#x27;);
+    seen[raw.name] = 1;
+    let alloc;
+    try { alloc = allocate_(raw.name, rq, p.rawBatch || &#x27;&#x27;); }
+    catch (e) { if ((stockOf_(raw.name) || {}).qty &gt;= rq &amp;&amp; !p.rawBatch) alloc = {parts: [{batch: &#x27;&#x27;, qty: rq}], warn: &#x27;&#x27;}; else throw e; }
+    done.push({raw: raw, rq: rq, alloc: alloc});
+  });
+  const rows = [];
+  done.forEach(x =&gt; x.alloc.parts.forEach(a =&gt; rows.push([new Date(), &#x27;Сублимация&#x27;, prod.name, batch, &#x27;&#x27;, x.raw.name, a.batch, a.qty, &#x27;&#x27;, me.who, LOAD_MARK + &#x27; · через бота&#x27;])));
   append_(SH.PROD, rows, me.chat); SpreadsheetApp.flush();
+  const total = done.reduce((s, x) =&gt; s + x.rq, 0);
   return &#x27;⏳ Загружено в сублиматор: &#x27; + prod.name + &#x27;, партия &#x27; + batch +
-    &#x27;\nСырьё: &#x27; + raw.name + &#x27; — &#x27; + rq + &#x27; &#x27; + raw.unit + &#x27; (&#x27; + alloc.parts.map(x =&gt; (x.batch || &#x27;без партии&#x27;) + &#x27;: &#x27; + x.qty).join(&#x27;, &#x27;) + &#x27;)&#x27; +
-    &#x27;\nПосле сушки откройте «Выпуск → Выгрузка» и впишите вес.&#x27; + alloc.warn;
+    done.map(x =&gt; &#x27;\nСырьё: &#x27; + x.raw.name + &#x27; — &#x27; + x.rq + &#x27; &#x27; + x.raw.unit + &#x27; (&#x27; + x.alloc.parts.map(a =&gt; (a.batch || &#x27;без партии&#x27;) + &#x27;: &#x27; + a.qty).join(&#x27;, &#x27;) + &#x27;)&#x27;).join(&#x27;&#x27;) +
+    (done.length &gt; 1 ? &#x27;\nВсего сырья: &#x27; + r3_(total) + &#x27; кг&#x27; : &#x27;&#x27;) +
+    &#x27;\nПосле сушки откройте «Выпуск → Выгрузка» и впишите вес.&#x27; + done.map(x =&gt; x.alloc.warn || &#x27;&#x27;).join(&#x27;&#x27;);
 }
 
 // ВЫГРУЗКА: вписываем фактический вес готового продукта (и брак), выход считается и проверяется по коридору
