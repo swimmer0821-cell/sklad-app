@@ -257,7 +257,7 @@ const UZ = Object.assign({}, TYPES_UZ, UNITS_UZ, {
   'Списываем пакеты, этикетки, плёнку, коробки, потраченные на фасовку. Если для продукта заполнены «Нормы», упаковка уже списывается сама при «Выпуск → Фасовка» — тогда здесь записывайте только лишнюю или испорченную.': "Qadoqlashga sarflangan paket, yorliq, plyonka, qutilarni hisobdan chiqaramiz. Mahsulot uchun «Нормы» to'ldirilgan bo'lsa, qadoq «Ishlab chiqarish → Qadoqlash»da o'zi chiqariladi — bu yerda faqat ortiqcha yoki buzilganini yozing.",
   'Сначала выберите упаковку.': 'Avval qadoqni tanlang.','Брак и потери записываются отдельной строкой — причина обязательна.': "Brak va yo'qotishlar alohida qatorda yoziladi — sabab majburiy.",
   // выпуск
-  'Загрузка': 'Yuklash', 'Выгрузка': 'Tushirish', 'Что получится (продукт)': 'Nima chiqadi (mahsulot)', 'Что фасуем (пачки)': 'Nimani qadoqlaymiz (qadoqlar)',
+  'Загрузка': 'Yuklash', 'Сколько загрузили': 'Qancha yuklandi', '＋ Добавить ещё компонент (сырьё)': "＋ Yana komponent qo'shish (xomashyo)", 'Убрать компонент': 'Komponentni olib tashlash', 'Выгрузка': 'Tushirish', 'Что получится (продукт)': 'Nima chiqadi (mahsulot)', 'Что фасуем (пачки)': 'Nimani qadoqlaymiz (qadoqlar)',
   'Какое сырьё загружаем': 'Qaysi xomashyoni yuklaymiz', 'Из чего (сублимат)': 'Nimadan (sublimat)', 'Партия сырья': 'Xomashyo partiyasi',
   'Сколько сырья загрузили': 'Qancha xomashyo yuklandi', 'Сколько сублимата взяли': 'Qancha sublimat olindi', 'Сколько пачек получили': 'Nechta qadoq chiqdi',
   'Партия продукта': 'Mahsulot partiyasi', 'Введена вручную.': "Qo'lda kiritilgan.", 'Совпадает с партией сырья — так сохраняется прослеживаемость.': "Xomashyo partiyasi bilan bir xil — shunday qilib kuzatuvchanlik saqlanadi.",
@@ -429,6 +429,10 @@ Object.assign(UZ, {'Закрыть': 'Yopish', 'Убрать фото': "Rasmni 
   'Фото пока нет.': "Hozircha rasm yo'q.", 'Убрать фото у позиции?': 'Pozitsiya rasmini olib tashlaysizmi?', 'Убрать': 'Olib tashlash',
   'Загружаю фото…': 'Rasm yuklanmoqda…', 'Убираю фото…': 'Rasm olib tashlanmoqda…', 'Не получилось прочитать фото.': "Rasmni o'qib bo'lmadi.",
   'Фото меняет только руководитель.': "Rasmni faqat rahbar o'zgartiradi.", 'Фото слишком большое.': 'Rasm juda katta.'});
+UZR.push([/^Компонент (\d+)$/, (m, n) => n + '-komponent'], [/^компонент (\d+)$/, (m, n) => n + '-komponent'],
+  [/^сколько загрузили \(компонент (\d+)\)$/, (m, n) => 'qancha yuklandi (' + n + '-komponent)'],
+  [/^⏳ Загрузка в сублиматор \(из (\d+) компонентов\)$/, (m, n) => '⏳ Sublimatorga yuklash (' + n + ' ta komponentdan)'],
+  [/^«(.+)» указано дважды — сложите количество в один компонент\.$/, (m, a) => '«' + a + "» ikki marta ko'rsatilgan — miqdorini bitta komponentga qo'shing."]);
 UZR.push([/^Из чего — позиция (\d+)$/, (m, n) => 'Nimadan — ' + n + '-pozitsiya'], [/^Сырьё (\d+)$/, (m, n) => 'Xomashyo ' + n],
   [/^Выпуск · Фасовка \(смесь из (\d+)\)$/, (m, n) => 'Ishlab chiqarish · Qadoqlash (' + n + ' tadan aralashma)'], [/^Не хватает «(.+)»: доступно (.+)\.$/, (m, a, b) => '«' + a + '» yetarli emas: ' + b + ' mavjud.']);
 PHR_UZ.unshift(['Всего сырья:', 'Jami xomashyo:'], ['📦 Упаковка (списана автоматически):', '📦 Qadoq (avtomatik hisobdan chiqarildi):'], ['⚠ Упаковки не хватало:', "⚠ Qadoq yetmadi:"]);
@@ -1014,7 +1018,7 @@ function modeChips() {
   const c = (m, ic, t) => `<button class="chip mode ${F.mode === m ? 'on' : ''}" data-a="pmode:${m}"><span class="mi">${ic}</span>${t}</button>`;
   return `<div class="modes">${c('load', '⏳', 'Загрузка')}${c('unload', '✅', 'Выгрузка' + (n ? ' (' + n + ')' : ''))}${c('pack', '📦', 'Фасовка')}</div>`;
 }
-function vProd() { return histBtn('Выпуск') + modeChips() + (F.mode === 'unload' ? vUnload() : F.mode === 'pack' ? vPackForm() : vProdForm()); }
+function vProd() { return histBtn('Выпуск') + modeChips() + (F.mode === 'unload' ? vUnload() : F.mode === 'pack' ? vPackForm() : F.mode === 'load' ? vLoadForm() : vProdForm()); }
 function vProdForm() {
   const it = F.item, raw = F.raw, V = vProd_valid(), load = F.mode === 'load';
   if (!F.bManual) F.batch = prodBatch();
@@ -1216,6 +1220,61 @@ function vPackForm() {
   h += '</div></div>';
   return h + foot(V);
 }
+/* ----- Загрузка в сублиматор: одно или несколько видов сырья (с 03.12.2026) ----- */
+function vLoadForm() {
+  const it = F.item, V = vProd_valid(), xs = comps(), many = xs.length > 1;
+  if (!F.bManual) F.batch = prodBatch();
+  let n = 1, h = '<div class="grid2"><div>';
+  h += card(n++, 'Что получится (продукт)', picker('item', LOAD_G), true, V.m.item);
+  xs.forEach(c => {
+    let body = picker(c.pk, ['Сырьё']);
+    if (c.raw) {
+      if (!isPack(c.raw)) body += '<div class="lbl" style="margin-top:14px">Партия сырья</div>' + batchOpts(c.bs, c.raw.u, c.sel, null, c.k ? 'xsel:' + c.k : 'bsel');
+      const av = available(c.raw, c.bs, c.sel), rq = num(c.rq);
+      body += '<div class="lbl" style="margin-top:14px">Сколько загрузили</div>' + qbox(c.qk, 'Сырьё: ' + c.raw.n, c.raw.u, unitInt(c.raw.u)) +
+        (av != null ? `<div class="hint">Доступно: <b>${fmt(av)} ${esc(c.raw.u)}</b></div>` : '') +
+        (rq > 0 && av != null && rq > av + 1e-9 ? `<div class="msg bad">⛔ Столько нет. Доступно ${fmt(av)} ${esc(c.raw.u)}.</div>` : '');
+    }
+    if (c.k) body += `<button class="btn bad" style="margin-top:14px" data-a="xdel:${c.k}">Убрать компонент</button>`;
+    h += card(n++, many ? 'Компонент ' + (c.k + 1) : 'Какое сырьё загружаем', body, true, V.m['raw' + c.k]);
+  });
+  if (F.raw && xs.length < MAX_COMPS) h += `<button class="btn wide" style="margin-bottom:16px" data-a="xadd">＋ Добавить ещё компонент (сырьё)</button>`;
+  h += '</div><div>';
+  if (many && V.total > 0) h += totalRow([{q: r3(V.total), u: xs[0].raw ? xs[0].raw.u : 'кг'}], 'Всего сырья');
+  if (it && F.raw) h += card(n++, 'Партия продукта', F.batch
+    ? `<div class="sel"><div class="nm">${esc(F.batch)}</div><button class="btn" data-a="editbatch">Изменить</button></div><div class="hint">${F.bManual ? 'Введена вручную.' : 'Совпадает с партией сырья — так сохраняется прослеживаемость.'}</div>`
+    : '<button class="btn pri wide" data-a="editbatch">Ввести номер партии</button>', true, V.m.batch);
+  h += '<div class="msg info">Вес после сушки вписывается потом: «Выпуск → ✅ Выгрузка», когда сублиматор закончит.</div>';
+  h += '</div></div>';
+  return h + foot(V);
+}
+function vLoad_valid() {
+  const it = F.item, xs = comps(), m = {}, miss = [], block = [], warn = [], seen = {};
+  if (!it) { m.item = 1; miss.push('продукт'); }
+  let total = 0, over = false;
+  xs.forEach((c, i) => {
+    if (!c.raw) { m['raw' + c.k] = 1; miss.push(i ? 'компонент ' + (c.k + 1) : 'сырьё'); return; }
+    const rq = num(c.rq);
+    if (!(rq > 0)) { m['raw' + c.k] = 1; miss.push(i ? 'сколько загрузили (компонент ' + (c.k + 1) + ')' : 'сколько сырья'); } else total += rq;
+    if (it && c.raw.n === it.n) block.push('Продукт и сырьё — один и тот же товар.');
+    if (seen[c.raw.n]) block.push('«' + c.raw.n + '» указано дважды — сложите количество в один компонент.'); seen[c.raw.n] = 1;
+    const av = available(c.raw, c.bs, c.sel);
+    if (rq > 0 && av != null && rq > av + 1e-9) { over = true; block.push('Не хватает «' + c.raw.n + '»: доступно ' + fmt(av) + ' ' + c.raw.u + '.'); }
+    if (!isPack(c.raw) && c.bs && !c.bs.length && !(stockQ(c.raw.n) > 0)) block.push('«' + c.raw.n + '» нет на складе.');
+    if (typeof c.sel === 'number' && c.sel > 0 && c.bs && c.bs[0]) warn.push((xs.length > 1 ? c.raw.n + ': н' : 'Сырьё н') + 'е по сроку (FEFO): есть партия ' + c.bs[0].b + ' до ' + c.bs[0].exp);
+  });
+  if (it && F.raw && !F.batch) { m.batch = 1; miss.push('партия продукта'); }
+  if (it && F.batch && (S.loads || []).some(x => x.item === it.n && x.batch === F.batch)) block.push('Партия ' + F.batch + ' этого продукта уже в сублиматоре. Выгрузите её или измените номер (например ' + F.batch + '/2).');
+  const bTxt = c => !c.bs || !c.bs.length ? 'без партии' : c.sel === 'auto' ? allocText(c.bs, num(c.rq) || 0) : (c.bs[c.sel] ? c.bs[c.sel].b : '');
+  const bOf = c => !c.bs || !c.bs.length || c.sel === 'auto' || !c.bs[c.sel] ? '' : c.bs[c.sel].b;
+  const ok = it && xs.every(c => c.raw);
+  const sum = ok ? [['Операция', '⏳ Загрузка в сублиматор' + (xs.length > 1 ? ' (из ' + xs.length + ' компонентов)' : '')], ['Продукт', it.n], ['Партия продукта', F.batch],
+    ...xs.map((c, i) => [xs.length > 1 ? 'Сырьё ' + (i + 1) : 'Сырьё', c.raw.n + ' — ' + fmt(num(c.rq)) + ' ' + c.raw.u + ' · ' + bTxt(c)]),
+    ...(xs.length > 1 ? [['Всего сырья', fmt(r3(total)) + ' ' + xs[0].raw.u]] : []), ['Вес готового', 'впишете при выгрузке']] : [];
+  return {m, miss, block, warn, sum, over, total, action: 'load',
+    data: ok ? {item: it.n, batch: F.batch, raw: xs[0].raw.n, rawQty: xs[0].rq, rawBatch: bOf(xs[0]),
+      parts: xs.map(c => ({raw: c.raw.n, rawQty: c.rq, rawBatch: bOf(c)}))} : null};
+}
 function vPack_valid() {
   applyRecipe();
   const it = F.item, xs = comps(), m = {}, miss = [], block = [], warn = [], seen = {};
@@ -1267,6 +1326,7 @@ function prodBatch() {
 function vProd_valid() {
   if (F.mode === 'unload') return vUnload_valid();
   if (F.mode === 'pack') return vPack_valid();
+  if (F.mode === 'load') return vLoad_valid();
   const load = F.mode === 'load', it = F.item, raw = F.raw, m = {}, miss = [], block = [], warn = [];
   if (!it) { m.item = 1; miss.push('продукт'); }
   if (!raw) { m.raw = 1; miss.push('сырьё'); }
@@ -1864,7 +1924,7 @@ async function start() {
 }
 setInterval(() => { if (SCR === 'home' && !layer.innerHTML) render(); }, 60000); // обновляет таймер «Отменить»
 // Автообновление (с 23.10.2026): если на сайте новая версия приложения — перезагрузить, когда открыт главный экран и ничего не вводится
-const APP_VER = '2026-12-03-waste';
+const APP_VER = '2026-12-03-load-mix';
 async function checkUpdate() {
   if (SCR !== 'home' || layer.innerHTML || (F && F.dirty)) return;
   try {
